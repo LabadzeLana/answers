@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>პასუხების კონსტრუქტორი</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- ფარული ფაილის ასარჩევი -->
+  <input type="file" id="fileInput" accept=".xlsx,.xls" hidden>
+
+  <!-- ზედა ზოლი (მთელ სიგანეზე) -->
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <div class="top-bar-row">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">✦</span>
+          <div class="brand-text">
+            <h1>პასუხების კონსტრუქტორი</h1>
+            <div id="fileMetaInline" class="file-meta-inline" hidden>
+              <span class="file-name" id="fileNameDisplay"></span>
+              <span class="meta-dot" aria-hidden="true">·</span>
+              <span class="file-date" id="fileDateDisplay"></span>
+              <span class="meta-dot" aria-hidden="true">·</span>
+              <span class="file-stats-inline">
+                <strong id="statProducts">0</strong> პროდუქტი,
+                <strong id="statVariants">0</strong> ვარიანტი,
+                <strong id="statTemplates">0</strong> შაბლონი
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="top-bar-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="btnUploadNew">ფაილის ატვირთვა</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnExportTemplates" hidden>შაბლონების ექსპორტი</button>
+          <button type="button" class="btn btn-danger-ghost btn-sm" id="btnClearData" hidden>მონაცემების წაშლა ამ ბრაუზერიდან</button>
+        </div>
+      </div>
+
+      <!-- 7 დღეზე მეტი ხნის ფაილის გაფრთხილება -->
+      <div id="staleWarning" class="alert alert-warning top-bar-alert" hidden>
+        <span aria-hidden="true">⚠️</span>
+        <span>ფასები შეიძლება მოძველებული იყოს. ატვირთე განახლებული ფაილი.</span>
+      </div>
+
+      <!-- ჩაკეცვადი ბლოკი: მონაცემების შემოწმება (ჩაკეცილი საწყისად) -->
+      <details id="validationDetails" class="validation-details" hidden>
+        <summary class="validation-summary">
+          <span class="validation-title">მონაცემების შემოწმება</span>
+          <span id="validationBadge" class="validation-badge"></span>
+        </summary>
+        <div id="validationContent" class="validation-content"></div>
+      </details>
+    </div>
+  </header>
+
+  <main class="main-shell">
+    <!-- გლობალური შეტყობინება შეცდომისთვის -->
+    <div id="globalError" class="alert alert-error" role="alert" hidden></div>
+
+    <!-- საწყისი ატვირთვის ზონა (ჩანს სანამ ფაილი ატვირთული არ არის) -->
+    <section id="uploadCard" class="card upload-card" aria-label="ფაილის ატვირთვა">
+      <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="ატვირთეთ Excel ფაილი">
+        <div class="drop-zone-icon" aria-hidden="true">📄</div>
+        <p class="drop-zone-title">გადმოიტანეთ Excel ფაილი (.xlsx) აქ</p>
+        <p class="drop-zone-hint">ან დააჭირეთ ფაილის ასარჩევად. მონაცემები მუშავდება მხოლოდ თქვენს ბრაუზერში და არსად იგზავნება.</p>
+        <button type="button" class="btn btn-primary" id="btnChooseFile">ფაილის არჩევა</button>
+      </div>
+    </section>
+
+    <!-- ორსვეტიანი სამუშაო სივრცე -->
+    <div id="workspace" class="workspace-grid" hidden>
+      <!-- მარცხენა სვეტი (~45%): არჩევანი -->
+      <div class="col-left" aria-label="არჩევანი">
+        <div class="column-label">არჩევანი</div>
+
+        <!-- კლიენტის შეტყობინების ამოცნობა -->
+        <section class="step-card recognize-card" aria-labelledby="recognize-title">
+          <div class="step-header">
+            <h2 id="recognize-title">ჩასვი კლიენტის შეტყობინება</h2>
+          </div>
+
+          <div class="client-msg-wrap">
+            <div id="clientMsgBackdrop" class="client-msg-backdrop" aria-hidden="true"></div>
+            <label for="clientMsgInput" class="sr-only">ჩასვი კლიენტის შეტყობინება</label>
+            <textarea
+              id="clientMsgInput"
+              class="client-msg-textarea"
+              rows="3"
+              placeholder="მაგ: გამარჯობა, კლასიკური ქაშმირის რა ღირს და მიწოდება როგორ ხდება?"
+              spellcheck="false"
+            ></textarea>
+          </div>
+
+          <div class="recognize-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btnRecognize">ამოცნობა</button>
+          </div>
+
+          <div id="recognizeResult" class="recognize-result" aria-live="polite" hidden>
+            <p id="recognizeFound" class="recognize-found" hidden></p>
+            <p id="recognizeMissing" class="recognize-missing" hidden></p>
+          </div>
+        </section>
+
+        <!-- 1. პროდუქტის ძებნა და არჩევა -->
+        <section id="step1Card" class="step-card" aria-labelledby="step1-title">
+          <div class="step-header">
+            <span class="step-badge" aria-hidden="true">1</span>
+            <h2 id="step1-title">პროდუქტის ძებნა და არჩევა</h2>
+          </div>
+
+          <div class="search-wrap">
+            <label for="productSearch" class="sr-only">პროდუქტის ან კატეგორიის ძებნა</label>
+            <input
+              type="search"
+              id="productSearch"
+              class="search-input"
+              placeholder="მოძებნე პროდუქტის სახელით ან კატეგორიით..."
+              autocomplete="off"
+            >
+            <span id="searchCount" class="search-count"></span>
+          </div>
+
+          <div id="productList" class="product-list" role="listbox" aria-label="პროდუქტების სია"></div>
+        </section>
+
+        <!-- 2. ვარიანტის ბარათები -->
+        <section id="step2Card" class="step-card" aria-labelledby="step2-title">
+          <div class="step-header">
+            <span class="step-badge" aria-hidden="true">2</span>
+            <h2 id="step2-title">ვარიანტის არჩევა</h2>
+            <span id="selectedProductLabel" class="step-subtitle" hidden></span>
+          </div>
+
+          <div id="variantList" class="variant-grid"></div>
+        </section>
+
+        <!-- 3. კითხვის ღილაკები -->
+        <section id="step3Card" class="step-card" aria-labelledby="step3-title">
+          <div class="step-header">
+            <span class="step-badge" aria-hidden="true">3</span>
+            <h2 id="step3-title">კითხვის არჩევა</h2>
+          </div>
+
+          <div id="questionList" class="question-list"></div>
+        </section>
+      </div>
+
+      <!-- მარჯვენა სვეტი (~55%): პასუხი (ფიქსირებული / sticky) -->
+      <aside class="col-right" aria-label="პასუხი">
+        <div class="column-label">პასუხი</div>
+
+        <section class="step-card answer-panel">
+          <!-- არჩევანის მოკლე შეჯამება და ტონის გადამრთველი -->
+          <div class="answer-panel-top">
+            <div id="selectionSummary" class="selection-summary">
+              <span class="summary-placeholder">არჩევანი არ არის გაკეთებული</span>
+            </div>
+
+            <div class="tone-row">
+              <div class="segmented-control" role="group" aria-label="მიმართვის ფორმა">
+                <button type="button" class="segment-btn" data-tone="თქვენობით" aria-pressed="true">თქვენობით</button>
+                <button type="button" class="segment-btn" data-tone="შენობით" aria-pressed="false">შენობით</button>
+              </div>
+              <span id="templateModifiedBadge" class="badge-modified" hidden>შეცვლილია</span>
+            </div>
+          </div>
+
+          <!-- ცარიელი მდგომარეობა: სანამ სამივე არ არის არჩეული -->
+          <div id="answerEmptyState" class="answer-empty-state">
+            <div class="empty-hint-icon" aria-hidden="true">💬</div>
+            <p>აირჩიე პროდუქტი, ვარიანტი და კითხვა, აქ პასუხი გამოჩნდება</p>
+          </div>
+
+          <!-- ერთი პასუხის ბლოკი -->
+          <div id="singleAnswerView" hidden>
+            <!-- ⚠️ გაფრთხილებები პასუხის ზემოთ -->
+            <div id="answerMissingWarning" class="alert alert-warning" hidden>
+              <span aria-hidden="true">⚠️</span>
+              <span>პასუხი შეიცავს გამოტოვებულ მონაცემს. გაგზავნამდე შეავსე.</span>
+            </div>
+
+            <div id="answerUnknownWarning" class="alert alert-error" hidden>
+              <span aria-hidden="true">⛔</span>
+              <span id="answerUnknownText"></span>
+            </div>
+
+            <!-- რედაქტირებადი ტექსტური ველი ფერადი მონიშვნის ფენით -->
+            <div id="answerBoxWrap" class="answer-box-wrap">
+              <div id="answerBackdrop" class="answer-backdrop" aria-hidden="true"></div>
+              <label for="answerTextarea" class="sr-only">მზა პასუხის ტექსტი</label>
+              <textarea
+                id="answerTextarea"
+                class="answer-textarea"
+                rows="10"
+                spellcheck="false"
+              ></textarea>
+            </div>
+
+            <!-- მოქმედების ღილაკები -->
+            <div class="answer-actions">
+              <div class="copy-bar-wrap">
+                <button type="button" class="btn btn-primary btn-lg btn-copy-main" id="btnCopyAnswer" disabled>
+                  დააკოპირე
+                </button>
+              </div>
+              <div class="answer-secondary-actions">
+                <button type="button" class="btn btn-secondary" id="btnEditTemplate" hidden>შაბლონის შეცვლა</button>
+                <button type="button" class="btn btn-secondary" id="btnToggleAllAnswers" aria-expanded="false">
+                  ყველა პასუხის გადახედვა
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ყველა პასუხის გადახედვის რეჟიმი მარჯვენა სვეტში -->
+          <div id="allAnswersSection" class="all-answers-panel" hidden>
+            <div class="all-answers-header">
+              <div>
+                <h2 class="all-answers-title">ყველა პასუხის გადახედვა</h2>
+                <span id="allAnswersContext" class="all-answers-context"></span>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnCloseAllAnswers">ერთ პასუხზე დაბრუნება</button>
+            </div>
+            <div id="allAnswersList" class="all-answers-list"></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <!-- მოდალი: შაბლონის რედაქტირება -->
+  <dialog id="templateEditDialog" class="modal-dialog" closedby="any" aria-labelledby="editDialogTitle">
+    <form method="dialog" id="templateEditForm" class="modal-content">
+      <div class="modal-header">
+        <h1 id="editDialogTitle" class="modal-title">შაბლონის შეცვლა</h1>
+        <button type="submit" value="cancel" class="icon-close-btn" aria-label="დახურვა">✕</button>
+      </div>
+
+      <p id="editTemplateQuestion" class="modal-subtitle"></p>
+
+      <div class="form-group">
+        <label for="editFormalInput">თქვენობით ვერსია</label>
+        <textarea id="editFormalInput" class="modal-textarea" rows="5" autofocus></textarea>
+      </div>
+
+      <div class="form-group">
+        <label for="editInformalInput">შენობით ვერსია</label>
+        <textarea id="editInformalInput" class="modal-textarea" rows="5"></textarea>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnRevertTemplate" hidden>Excel-ის ვერსიაზე დაბრუნება</button>
+        <div class="modal-footer-right">
+          <button type="submit" value="cancel" class="btn btn-secondary">გაუქმება</button>
+          <button type="submit" value="save" class="btn btn-primary">შენახვა</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- მოდალი: მონაცემების წაშლის დადასტურება -->
+  <dialog id="clearConfirmDialog" class="modal-dialog modal-dialog-sm" closedby="any" aria-labelledby="clearDialogTitle">
+    <form method="dialog" class="modal-content">
+      <div class="modal-header">
+        <h1 id="clearDialogTitle" class="modal-title">მონაცემების წაშლა</h1>
+        <button type="submit" value="cancel" class="icon-close-btn" aria-label="დახურვა">✕</button>
+      </div>
+      <p class="modal-body-text">
+        ნამდვილად გსურთ ამ ბრაუზერიდან ატვირთული Excel მონაცემებისა და შეცვლილი შაბლონების წაშლა?
+      </p>
+      <div class="modal-footer">
+        <div class="modal-footer-right">
+          <button type="submit" value="cancel" class="btn btn-secondary" autofocus>გაუქმება</button>
+          <button type="submit" value="confirm" class="btn btn-danger">წაშლა</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ლოკალური SheetJS ბიბლიოთეკა -->
+  <script src="xlsx.full.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
